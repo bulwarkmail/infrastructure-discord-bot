@@ -53,7 +53,8 @@ app.post('/webhook', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, (err) => {
+  if (err) throw err;
   console.log(`github-discord-bot listening on :${PORT}`);
 });
 
