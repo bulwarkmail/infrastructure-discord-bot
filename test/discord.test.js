@@ -6,10 +6,13 @@ let server;
 let apiBase = '';
 let mode = 'ok';
 let calls = 0;
+const bodies = [];
 
 before(async () => {
   server = http.createServer((req, res) => {
     calls++;
+    let raw = '';
+    req.on('data', (d) => { raw += d; }).on('end', () => bodies.push(JSON.parse(raw)));
     if (mode === 'always-429') {
       res.writeHead(429, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ retry_after: 0.01 }));
@@ -45,6 +48,20 @@ after(async () => {
 });
 
 describe('discord postMessage resilience', () => {
+  it('sends a retry with the same nonce, so Discord posts the message once', async () => {
+    const { postMessage } = require('../src/discord');
+    calls = 0;
+    mode = '503-once';
+    bodies.length = 0;
+    await postMessage('123', { content: '@everyone' }, { apiBase, token: 'tok', baseBackoffMs: 10 });
+    await postMessage('123', { content: '@everyone' }, { apiBase, token: 'tok', baseBackoffMs: 10 });
+    const [first, retry, other] = bodies;
+    assert.equal(first.enforce_nonce, true);
+    assert.ok(first.nonce.length > 0 && first.nonce.length <= 25);
+    assert.equal(retry.nonce, first.nonce);
+    assert.notEqual(other.nonce, first.nonce);
+  });
+
   it('caps 429 retries instead of recursing forever', async () => {
     const { postMessage } = require('../src/discord');
     calls = 0;

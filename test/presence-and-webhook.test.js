@@ -52,6 +52,29 @@ describe('gateway presence lifecycle', () => {
     }
   });
 
+  it('gives the first heartbeat a whole interval to be answered', async (t) => {
+    t.mock.method(Math, 'random', () => 0.99);
+    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    await new Promise((resolve) => wss.once('listening', resolve));
+    let connections = 0;
+    wss.on('connection', (ws) => {
+      connections++;
+      ws.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 200 } }));
+      ws.on('message', (raw) => {
+        if (JSON.parse(raw).op === 1) setTimeout(() => ws.send(JSON.stringify({ op: 11 })), 50);
+      });
+    });
+    const handle = startPresence('fake-token', { gatewayUrl: `ws://127.0.0.1:${wss.address().port}`, reconnectBaseMs: 10 });
+    try {
+      await new Promise((r) => setTimeout(r, 700));
+      assert.equal(connections, 1);
+    } finally {
+      handle.stop();
+      for (const client of wss.clients) client.terminate();
+      await new Promise((resolve) => wss.close(resolve));
+    }
+  });
+
   it('stops reconnecting on fatal close code 4004 (invalid token)', async () => {
     const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
     await new Promise((resolve) => wss.once('listening', resolve));

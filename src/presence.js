@@ -72,9 +72,10 @@ function startPresence(token, opts = {}) {
         if (Number.isFinite(interval) && interval > 0) {
           jitterTimer = setTimeout(() => {
             jitterTimer = null;
+            // From the first beat on, so its answer has a whole interval to arrive.
+            heartbeatTimer = setInterval(() => beat(socket), interval);
             beat(socket);
           }, Math.floor(interval * Math.random()));
-          heartbeatTimer = setInterval(() => beat(socket), interval);
         }
         socket.send(
           JSON.stringify({

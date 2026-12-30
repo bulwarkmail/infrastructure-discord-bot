@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+
 const DEFAULT_API_BASE = 'https://discord.com/api/v10';
 const DEFAULT_MAX_RETRIES = 5;
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -30,6 +32,10 @@ async function postMessage(channelId, payload, opts = {}) {
   const maxDelayMs = opts.maxDelayMs ?? MAX_RETRY_DELAY_MS;
   const baseBackoffMs = opts.baseBackoffMs ?? 1000;
 
+  // Discord may have posted the message although its answer got lost. With the same
+  // nonce a retry gets that message back instead of posting it again.
+  const body = JSON.stringify({ ...payload, nonce: crypto.randomBytes(12).toString('hex'), enforce_nonce: true });
+
   let lastErr;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const ac = new AbortController();
@@ -43,7 +49,7 @@ async function postMessage(channelId, payload, opts = {}) {
           'Content-Type': 'application/json',
           'User-Agent': 'github-discord-bot (self-hosted, 1.0)',
         },
-        body: JSON.stringify(payload),
+        body,
         signal: ac.signal,
       });
     } catch (err) {
